@@ -24,6 +24,11 @@ class MyHomePage extends StatelessWidget {
         foregroundColor: Color(0xFF12181F),
       ),
       const ItemHomepage(
+        'Lihat Pengalaman',
+        Icons.work_history_outlined,
+        Color(0xFF45586F),
+      ),
+      const ItemHomepage(
         'Tambah Pengalaman',
         Icons.work_outline,
         Color(0xFF5D647A),
