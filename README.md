@@ -1,32 +1,38 @@
 # Personal Portfolio Akmal — Mobile
 
+[![CI pada main](https://github.com/akmalhaqq/myportofolio_mobile/actions/workflows/main.yaml/badge.svg?branch=main)](https://github.com/akmalhaqq/myportofolio_mobile/actions/workflows/main.yaml)
+
 - **Nama** Muhammad Akmal Haqqani
 - **NPM** 2506548295
 - **Kelas** PBP D
 
 ## Deskripsi
 
-Saya membuat aplikasi ini sebagai versi mobile dari portofolio pribadi untuk mata kuliah Pemrograman Berbasis Platform. Tugas 7 memperkenalkan halaman profil, kartu aksi, dan layout responsif. Pada Tutorial 09 dan Tugas 8, saya menambahkan navigasi drawer serta formulir Proyek dan Pengalaman. Tema gelapnya mengikuti palet portofolio versi web. [Portofolio versi web](https://github.com/akmalhaqq/myportofolio)
+Saya membuat aplikasi ini sebagai versi mobile dari portofolio pribadi untuk mata kuliah Pemrograman Berbasis Platform. Tugas 7 memperkenalkan halaman profil, kartu aksi, dan layout responsif. Pada Tutorial 09 dan Tugas 8, saya menambahkan navigasi drawer serta formulir Proyek dan Pengalaman. Tugas 9 menghubungkan daftar, detail, dan formulir Pengalaman ke Django REST Framework. Tema gelapnya mengikuti palet portofolio versi web. [Repositori portofolio web](https://github.com/akmalhaqq/myportofolio)
 
 ## Fitur
 
 ### Profil dan Menu Aksi
 
-Di bagian atas ada tiga kartu yang menampilkan NPM, nama lengkap, dan kelas PBP. Di bawahnya ada **Lihat Proyek**, **Tambah Proyek**, **Tambah Pengalaman**, serta **Login** atau **Logout** sesuai status sesi. Setiap aksi punya ikon dan warna sendiri.
+Di bagian atas ada tiga kartu yang menampilkan NPM, nama lengkap, dan kelas PBP. Di bawahnya ada **Lihat Proyek**, **Tambah Proyek**, **Lihat Pengalaman**, **Tambah Pengalaman**, serta **Login** atau **Logout** sesuai status sesi. Setiap aksi punya ikon dan warna sendiri.
 
 ### Daftar dan Detail Proyek
 
 Pilih **Lihat Proyek** dari Home atau drawer untuk membuka daftar publik dari API Django. Tarik daftar ke bawah untuk melihat data terbaru. Jika gagal dimuat, tekan **Coba Lagi**. Ketuk salah satu proyek untuk melihat deskripsi, teknologi, kategori, tahun, tautan, dan gambar jika tersedia.
 
+### Daftar dan Detail Pengalaman
+
+Pilih **Lihat Pengalaman** dari Home atau drawer untuk membuka daftar publik dari Django. Tarik ke bawah untuk memuat ulang, termasuk saat daftar kosong. Jika muncul pesan gagal memuat, pilih **Coba Lagi**. Ketuk satu entri untuk melihat jabatan, organisasi, periode, kategori, deskripsi, tags, dan metadata dari API.
+
 ### Formulir Proyek dan Pengalaman
 
-Kartu **Tambah Proyek** dan **Tambah Pengalaman** membuka masing-masing formulir. Tambah Proyek meminta login Django jika belum ada sesi, baik dari kartu Home maupun drawer. Drawer juga menyediakan **Login** atau **Logout**. Token disimpan di memori selama sesi aplikasi.
+**Tambah Proyek** dan **Tambah Pengalaman** meminta login Django saat belum ada sesi, baik dari Home maupun drawer. Drawer juga menyediakan **Login** atau **Logout**. Token disimpan di memori selama sesi aplikasi.
 
 Tombol **Save** mengirim formulir Proyek ke Django dengan token akun superuser. Nama, kategori, deskripsi, teknologi, dan tahun perlu diisi. Tautan proyek dan URL gambar bersifat opsional. Setelah Django mengonfirmasi penyimpanan, aplikasi menampilkan ringkasan dan mengosongkan formulir. Jika token ditolak, aplikasi meminta login ulang sambil mempertahankan isian.
 
 Formulir Pengalaman mengikuti model `Experience` di portofolio web. Jabatan, perusahaan atau organisasi, dan tags wajib diisi dengan batas 255 karakter. Periode berupa teks wajib dengan batas 100 karakter. Deskripsi wajib diisi dan bisa terdiri dari beberapa baris. Kategori dipilih dari dropdown dengan nilai awal `Other`. Tags dipisahkan dengan koma dan harus menghasilkan minimal satu label.
 
-Panel **Pratinjau Pengalaman** bisa dibuka atau ditutup. Isinya mengikuti perubahan formulir dan menampilkan tags sebagai chip. Tombol **Simpan** membuka ringkasan lokal. Menutup ringkasan mempertahankan isian agar bisa dikoreksi. Tombol **Reset** meminta konfirmasi sebelum mengosongkan formulir dan mengembalikan kategori ke `Other`.
+Panel **Pratinjau Pengalaman** mengikuti perubahan formulir dan menampilkan tags sebagai chip. **Simpan** mengirim isian valid ke Django memakai token akun superuser. Setelah Django mengonfirmasi penyimpanan, aplikasi menampilkan data dari server, mengosongkan form, dan menyediakan tombol **Lihat Pengalaman** untuk memuat daftar terbaru. Jika Django mengembalikan `401`, aplikasi menghapus sesi, meminta login ulang, dan mempertahankan draft. Jika Django mengembalikan `403`, aplikasi memberi tahu bahwa akun tidak punya izin dan mempertahankan sesi serta draft. **Reset** meminta konfirmasi sebelum mengosongkan isian dan mengembalikan kategori ke `Other`.
 
 ### Layout Responsif
 
@@ -36,6 +42,7 @@ Di layar sempit, kartu disusun satu kolom supaya nama dan label punya ruang untu
 
 - **Flutter dan Dart** untuk membangun aplikasi dan logika tampilan.
 - **Material 3** melalui paket `material_ui` untuk tema, kartu, drawer, formulir, dan dialog.
+- **Provider**, **http**, dan **json_serializable** untuk sesi, permintaan API, dan konversi JSON bertipe.
 - **Flutter Test** untuk memeriksa tampilan dan interaksi antar-widget.
 
 ## Struktur Project
@@ -46,31 +53,43 @@ Di layar sempit, kartu disusun satu kolom supaya nama dan label punya ruang untu
 │   ├── main.dart                  # Entry point dan tema aplikasi
 │   ├── config.dart                # Alamat backend Django
 │   ├── models/
+│   │   ├── experience.dart        # Model pengalaman dari API
 │   │   ├── item_homepage.dart     # Nama, ikon, dan warna tiap aksi
 │   │   └── project.dart           # Model proyek dari API
 │   ├── screens/
-│   │   ├── experience_form.dart   # Form tambah pengalaman dan ringkasan
+│   │   ├── experience_detail_screen.dart # Detail pengalaman
+│   │   ├── experience_form.dart   # Form tambah pengalaman dan konfirmasi simpan
+│   │   ├── experience_list_screen.dart # Daftar pengalaman dari Django
+│   │   ├── login_screen.dart      # Form login Django
 │   │   ├── menu.dart              # Halaman utama dan konfigurasi aksi
 │   │   ├── project_detail_screen.dart # Halaman detail proyek
 │   │   ├── project_form.dart      # Form tambah proyek
 │   │   └── project_list_screen.dart   # Daftar proyek dari Django
 │   ├── services/
-│   │   └── api_client.dart        # Request ke API Django
+│   │   ├── api_client.dart        # Request ke API Django
+│   │   └── auth_state.dart        # Sesi token dan status login
 │   ├── utils/
 │   │   └── experience_tags.dart   # Pemisahan tags berdasarkan koma
 │   ├── validators/
 │   │   └── experience_validators.dart # Validasi field pengalaman
 │   └── widgets/
+│       ├── auth_guard.dart        # Buka login saat sesi dibutuhkan
 │       ├── experience_preview.dart # Pratinjau isian dan chip tags
 │       ├── info_card.dart         # Kartu profil
 │       ├── left_drawer.dart       # Navigasi drawer
 │       └── project_card.dart      # Kartu aksi dan SnackBar
 ├── test/
 │   ├── api_client_test.dart
+│   ├── auth_flow_test.dart
+│   ├── auth_test_support.dart
+│   ├── experience_api_client_test.dart
 │   ├── experience_form_test.dart
+│   ├── experience_list_test.dart
+│   ├── experience_test_data.dart
 │   ├── project_form_test.dart
 │   ├── project_list_test.dart
 │   └── widget_test.dart
+├── .github/workflows/main.yaml    # Pemeriksaan Flutter dan APK release
 ├── pubspec.yaml
 └── README.md
 ```
@@ -79,11 +98,37 @@ Di layar sempit, kartu disusun satu kolom supaya nama dan label punya ruang untu
 
 ### Prasyarat
 
-Siapkan Git, Flutter SDK yang menyertakan Dart sesuai syarat `^3.13.7`, dan target yang ingin dipakai. Gunakan Chrome untuk demo web atau siapkan Android SDK dan emulator untuk demo mobile. Jalankan backend Django dari repo MyPortfolio untuk membuka daftar proyek. [Dependensi aplikasi](pubspec.yaml) · [Backend MyPortfolio](https://github.com/akmalhaqq/myportofolio)
+Siapkan Git dan Flutter SDK. CI memakai Flutter `3.47.9` dan proyek membutuhkan Dart `^3.13.7`. Gunakan Chrome untuk demo web atau siapkan Android SDK dan emulator untuk demo mobile. [Dependensi aplikasi](pubspec.yaml) · [Repositori backend Django](https://github.com/akmalhaqq/myportofolio)
 
-### Menjalankan Aplikasi
+### Menjalankan Backend Django Lokal
 
-Clone repo, cek setup Flutter, lalu install dependensinya.
+Clone backend dan siapkan virtual environment Python.
+
+```sh
+git clone https://github.com/akmalhaqq/myportofolio.git
+cd myportofolio
+python -m venv .venv
+```
+
+Aktifkan environment dengan `.\.venv\Scripts\Activate.ps1` di PowerShell atau `source .venv/bin/activate` di shell Linux dan macOS. Lalu pasang dependensi.
+
+```sh
+python -m pip install -r requirements.txt
+```
+
+Salin `.env.example` ke `.env`, isi `PROJECT_SECRET` dengan nilai acak untuk pengembangan, dan gunakan `PRODUCTION=False`. Jalankan migrasi agar tabel token tersedia, lalu buat akun superuser lokal untuk demo simpan.
+
+```sh
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+Server lokal berjalan di port `8000`. Dari browser, `/api/v1/experiences/` menampilkan daftar publik dan `/experience/` menampilkan halaman web. Deployment PWS juga menyediakan daftar publik dan bisa dipakai dengan APK release. Untuk demo tulis, gunakan akun superuser yang terdaftar di backend yang dipakai. [API Pengalaman di PWS](https://muhammad-akmal53-myportofolio.pws.cs.ui.ac.id/api/v1/experiences/) · [Halaman Pengalaman di PWS](https://muhammad-akmal53-myportofolio.pws.cs.ui.ac.id/experience/)
+
+### Menjalankan Aplikasi Flutter
+
+Dari terminal terpisah, clone repo mobile, cek SDK, lalu buat serializer sebelum menjalankan aplikasi atau tes.
 
 ```sh
 git clone https://github.com/akmalhaqq/myportofolio_mobile.git
@@ -94,20 +139,22 @@ flutter pub get
 dart run build_runner build
 ```
 
+Versi `build_runner` di repo ini sudah menghapus opsi `--delete-conflicting-outputs` yang tercantum di soal. Git mengabaikan berkas `*.g.dart` dan konfigurasi analyzer mengecualikannya. Jalankan generator di setiap checkout baru.
+
 Untuk Chrome, arahkan Flutter ke server Django lokal yang berjalan di port 8000.
 
 ```sh
 flutter run -d chrome --dart-define=API_BASE_URL=http://localhost:8000
 ```
 
-Untuk Android, nyalakan emulator dan jalankan aplikasi. Alamat Django default adalah `http://10.0.2.2:8000`.
+Untuk emulator Android, Flutter memakai `http://10.0.2.2:8000` secara default saat debug. Ganti `emulator-5554` dengan ID dari `flutter devices` jika berbeda.
 
 ```sh
 flutter devices
-flutter run
+flutter run -d emulator-5554 --dart-define=API_BASE_URL=http://10.0.2.2:8000
 ```
 
-Kalau ada beberapa perangkat, pakai `flutter run -d <device-id>`. ID perangkatnya bisa dilihat dari `flutter devices`.
+Untuk menjalankan Flutter Android terhadap deployment, gunakan `--dart-define=API_BASE_URL=https://muhammad-akmal53-myportofolio.pws.cs.ui.ac.id`.
 
 ### Menjalankan Pengujian
 
@@ -119,15 +166,27 @@ flutter analyze
 flutter test
 ```
 
-Tes mencakup tema dan layout halaman utama, navigasi dari kartu dan drawer, validasi batas panjang, ringkasan terbaru, pratinjau langsung, reset, serta penggunaan formulir ketika keyboard tampil. Pada pengujian tahap kelima, `flutter analyze` bersih dan 22 tes lulus. [Tes halaman utama](test/widget_test.dart) · [Tes formulir Proyek](test/project_form_test.dart) · [Tes formulir Pengalaman](test/experience_form_test.dart)
+Tes Tugas 9 memakai `MockClient` untuk memeriksa kontrak GET dan POST. Widget test mencakup loading, daftar kosong, retry, refresh, detail, pengiriman satu kali, serta penanganan `401` dan `403`. Suite dapat dijalankan tanpa server Django. [Tes API Pengalaman](test/experience_api_client_test.dart) · [Tes daftar dan detail](test/experience_list_test.dart) · [Tes formulir Pengalaman](test/experience_form_test.dart)
 
 ### CI dan APK Android
 
-Workflow **CI** berjalan pada push ke `main` dan pada pull request. Job `build` membuat serializer, memeriksa format dan analisis statis, serta menjalankan tes dengan coverage. Job `build_apk` berjalan setelahnya dan mengunggah `app-release.apk` sebagai artefak **app-release-apk**.
+Workflow **CI** berjalan pada push ke `main` dan pada pull request. Job `build` memakai `very_good_workflows` untuk membuat serializer, memeriksa format dan analisis statis, serta menjalankan tes dengan coverage. Job `build_apk` berjalan setelahnya dan mengunggah `app-release.apk` sebagai artefak **app-release-apk**.
 
-APK dari workflow memakai alamat HTTPS portofolio Django. Variabel repo `API_BASE_URL` bisa mengarahkannya ke deployment HTTPS lain. Fitur login dan simpan memerlukan endpoint autentikasi dari Tutorial 10 serta migrasi token pada deployment Django. [Workflow CI](.github/workflows/main.yaml)
+APK dari workflow memakai deployment HTTPS portofolio Django secara default. Variabel repo `API_BASE_URL` bisa menunjuk deployment HTTPS lain. Fitur login dan simpan membutuhkan migrasi token dan endpoint Pengalaman yang menerima autentikasi token. [Workflow CI](.github/workflows/main.yaml)
+
+Untuk mengunduh dan memeriksa APK, login ke GitHub lalu buka workflow **CI**. Pilih run dengan SHA commit yang ingin diuji, pastikan job `build` dan `build_apk` sukses, lalu unduh **app-release-apk** dari bagian **Artifacts**. Ekstrak ZIP dan instal `app-release.apk` di Android. [Workflow CI di GitHub](https://github.com/akmalhaqq/myportofolio_mobile/actions/workflows/main.yaml) · [Panduan unduh artefak GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+
+### Skenario Demo Tugas 9
+
+1. Sebelum login, pilih **Lihat Pengalaman** dari Home atau drawer. Tarik daftar ke bawah untuk refresh, lalu ketuk satu entri untuk membuka detail.
+2. Pilih **Tambah Pengalaman** dari Home atau **Add Experience** dari drawer. Login dengan akun superuser Django. Tekan **Simpan** saat form kosong untuk melihat pesan validasi.
+3. Isi jabatan `Mentor Flutter`, organisasi `Komunitas Uji`, periode `2026`, kategori `Teaching`, deskripsi `Mendampingi peserta belajar Flutter.`, dan tags `Flutter, Mentoring`. Tekan **Simpan** dan tunggu konfirmasi. Pilih **Lihat Pengalaman** dari dialog, lalu cocokkan entri baru dengan halaman `/experience/` pada backend yang sama.
+4. Untuk menguji `401` di backend lokal, isi draft baru saat sudah login. Hapus token akun uji dari bagian **Auth Token** di Django Admin. Tekan **Simpan** di Flutter. Aplikasi meminta login ulang dan mempertahankan draft. Setelah login ulang, tekan **Simpan** untuk mengirim draft.
+5. Pilih **Logout** dari drawer. Buka **Lihat Pengalaman** lagi untuk memastikan daftar tetap publik, lalu coba buka form untuk memastikan login diminta kembali.
 
 ### Skenario Demo Tugas 8
+
+Skenario historis ini mengikuti versi Tugas 8. [Commit Tugas 8](https://github.com/akmalhaqq/myportofolio_mobile/commit/fe53912)
 
 1. Buka **Tambah Pengalaman** dari kartu Home. Pada perangkat Android, gunakan tombol Back sistem untuk kembali ke Home.
 2. Buka drawer, pilih **Add Experience**, lalu tekan **Simpan** saat formulir kosong. Formulir menampilkan pesan validasi dan dialog ringkasan belum terbuka.
