@@ -1,7 +1,11 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/main.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
+import 'package:myportofolio_mobile/screens/login_screen.dart';
 import 'package:myportofolio_mobile/utils/experience_tags.dart';
 import 'package:myportofolio_mobile/validators/experience_validators.dart';
 import 'package:myportofolio_mobile/widgets/experience_preview.dart';
@@ -9,12 +13,30 @@ import 'package:myportofolio_mobile/widgets/project_card.dart';
 
 import 'auth_test_support.dart';
 
+MyApp _appWithExperienceApi() {
+  return appWithAuthApi((request) async {
+    expect(request.method, 'POST');
+    if (request.url.path == '/api/v1/auth/token/') {
+      return http.Response('{"token":"test-token"}', 200);
+    }
+    expect(request.url.path, '/api/v1/experiences/');
+    expect(request.headers['Authorization'], 'Token test-token');
+    final experience =
+        jsonDecode(utf8.decode(request.bodyBytes)) as Map<String, dynamic>;
+    return http.Response.bytes(
+      utf8.encode(jsonEncode({...experience, 'id': 'server-experience-id'})),
+      201,
+    );
+  });
+}
+
 Future<void> openExperienceForm(WidgetTester tester) async {
-  await tester.pumpWidget(const MyApp());
+  await tester.pumpWidget(_appWithExperienceApi());
   final card = find.widgetWithText(ItemCard, 'Tambah Pengalaman');
   await tester.ensureVisible(card);
   await tester.tap(card);
   await tester.pumpAndSettle();
+  await loginWithTestCredentials(tester);
   await tester.pump(const Duration(seconds: 4));
   await tester.pumpAndSettle();
 }
@@ -38,12 +60,15 @@ Future<void> tapSave(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('experience card opens the form and Back returns Home', (
+  testWidgets('experience card requires login and Back returns Home', (
     tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(appWithSuccessfulLogin());
     await tester.tap(find.widgetWithText(ItemCard, 'Tambah Pengalaman'));
     await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+    expect(find.byType(ExperienceFormPage), findsNothing);
+    await loginWithTestCredentials(tester);
     expect(find.byType(ExperienceFormPage), findsOneWidget);
     expect(
       find.text('Kamu telah menekan tombol Tambah Pengalaman!').hitTestable(),
@@ -442,14 +467,16 @@ void main() {
     expect(find.text('Deskripsi: Baris pertama\nBaris kedua'), findsOneWidget);
   });
 
-  testWidgets('drawer form validates and previews the latest values', (
+  testWidgets('drawer form validates and confirms the latest values', (
     tester,
   ) async {
-    await tester.pumpWidget(const MyApp());
+    await tester.pumpWidget(_appWithExperienceApi());
     await tester.tap(find.byType(DrawerButton));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(ListTile, 'Add Experience'));
     await tester.pumpAndSettle();
+    expect(find.byType(LoginScreen), findsOneWidget);
+    await loginWithTestCredentials(tester);
     expect(find.byType(ExperienceFormPage), findsOneWidget);
 
     final dialog = find.byType(AlertDialog);
@@ -488,14 +515,16 @@ void main() {
     expect(dialog, findsNothing);
     expect(
       tester
-          .widget<TextField>(textField('Jabatan / Nama Pengalaman'))
-          .controller!
-          .text,
-      '  Flutter Intern  ',
+          .widgetList<EditableText>(find.byType(EditableText))
+          .map((field) => field.controller.text),
+      ['', '', '', '', ''],
     );
-    expect(tester.state<FormFieldState<String>>(category).value, 'Internship');
+    expect(tester.state<FormFieldState<String>>(category).value, 'Other');
 
     await enterField(tester, 'Jabatan / Nama Pengalaman', 'Pengalaman kedua');
+    await enterField(tester, 'Perusahaan / Organisasi', 'Contoh Studio');
+    await enterField(tester, 'Periode', '2027');
+    await enterField(tester, 'Deskripsi', 'Mendampingi peserta baru.');
     await enterField(tester, 'Tags', 'Mentoring');
     await tapSave(tester);
     expect(

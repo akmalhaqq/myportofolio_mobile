@@ -1,8 +1,14 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
+import 'package:myportofolio_mobile/screens/experience_list_screen.dart';
+import 'package:myportofolio_mobile/services/api_client.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/utils/experience_tags.dart';
 import 'package:myportofolio_mobile/validators/experience_validators.dart';
+import 'package:myportofolio_mobile/widgets/auth_guard.dart';
 import 'package:myportofolio_mobile/widgets/experience_preview.dart';
 import 'package:myportofolio_mobile/widgets/left_drawer.dart';
+import 'package:provider/provider.dart';
 
 class ExperienceFormPage extends StatefulWidget {
   const ExperienceFormPage({super.key});
@@ -12,8 +18,12 @@ class ExperienceFormPage extends StatefulWidget {
 }
 
 class _ExperienceFormPageState extends State<ExperienceFormPage> {
+  static const _unconfirmedSave =
+      'Penyimpanan belum terkonfirmasi. Periksa daftar pengalaman sebelum mencoba lagi.';
+
   final _formKey = GlobalKey<FormState>();
   bool _hasSubmitted = false;
+  bool _isSaving = false;
 
   String _title = '';
   String _company = '';
@@ -22,30 +32,93 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
   String _description = '';
   String _tags = '';
 
-  void _saveExperience() {
+  Future<void> _saveExperience() async {
+    if (_isSaving) return;
     setState(() => _hasSubmitted = true);
     final form = _formKey.currentState!;
     if (!form.validate()) return;
 
     form.save();
+    final experience = Experience(
+      title: _title,
+      company: _company,
+      period: _period,
+      category: _category,
+      description: _description,
+      tags: _tags,
+    );
+    final auth = context.read<AuthState>();
+    final api = context.read<ApiClient>();
     FocusScope.of(context).unfocus();
+    setState(() => _isSaving = true);
 
-    showDialog<void>(
+    String? requestToken;
+    try {
+      if (!await ensureLoggedIn(context) || !mounted) return;
+      final token = auth.token;
+      if (token == null || auth.isLoggingOut) return;
+      requestToken = token;
+
+      final saved = await api.createExperience(experience, token: token);
+      if (!mounted) return;
+      _clearForm();
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      await _showConfirmation(saved);
+    } on ApiException catch (error) {
+      if (!mounted) return;
+      if (error.statusCode == 401 && requestToken != null) {
+        auth.invalidateToken(requestToken);
+        if (ModalRoute.of(context)?.isCurrent != true) return;
+        _showMessage('Sesi berakhir. Silakan login kembali.');
+        if (await ensureLoggedIn(context) &&
+            mounted &&
+            ModalRoute.of(context)?.isCurrent == true) {
+          _showMessage('Login berhasil. Tekan Simpan untuk mengirim ulang.');
+        }
+        return;
+      }
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      _showMessage(switch (error.statusCode) {
+        400 => 'Django menolak isian pengalaman. Periksa data lalu coba lagi.',
+        403 => 'Akun ini tidak punya izin untuk menambahkan pengalaman.',
+        < 300 || >= 500 => _unconfirmedSave,
+        _ => 'Pengalaman gagal disimpan (${error.statusCode}).',
+      });
+    } catch (_) {
+      if (mounted && ModalRoute.of(context)?.isCurrent == true) {
+        _showMessage(_unconfirmedSave);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _showConfirmation(Experience experience) async {
+    final openList = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
           scrollable: true,
-          title: const Text('Ringkasan Pengalaman'),
+          title: const Text('Pengalaman berhasil ditambahkan!'),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Jabatan / Nama Pengalaman: $_title'),
-              Text('Perusahaan / Organisasi: $_company'),
-              Text('Periode: $_period'),
-              Text('Kategori: $_category'),
-              Text('Deskripsi: $_description'),
-              Text('Tags: ${parseExperienceTags(_tags).join(', ')}'),
+              Text('Jabatan / Nama Pengalaman: ${experience.title}'),
+              Text('Perusahaan / Organisasi: ${experience.company}'),
+              Text('Periode: ${experience.period}'),
+              Text('Kategori: ${experience.category}'),
+              Text('Deskripsi: ${experience.description}'),
+              Text('Tags: ${parseExperienceTags(experience.tags).join(', ')}'),
             ],
           ),
           actions: [
@@ -53,13 +126,26 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
               onPressed: () => Navigator.of(dialogContext).pop(),
               child: const Text('Tutup'),
             ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Lihat Pengalaman'),
+            ),
           ],
         );
       },
     );
+    if (openList != true ||
+        !mounted ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    Navigator.of(context).pushReplacement<void, void>(
+      MaterialPageRoute<void>(builder: (_) => const ExperienceListScreen()),
+    );
   }
 
   Future<void> _resetExperience() async {
+    if (_isSaving) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -86,6 +172,10 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
     if (!mounted || confirmed != true) return;
 
     FocusScope.of(context).unfocus();
+    _clearForm();
+  }
+
+  void _clearForm() {
     setState(() {
       _hasSubmitted = false;
       _title = '';
@@ -115,6 +205,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 TextFormField(
+                  readOnly: _isSaving,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: 'Jabatan / Nama Pengalaman',
@@ -131,6 +222,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
+                  readOnly: _isSaving,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: 'Perusahaan / Organisasi',
@@ -147,6 +239,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
+                  readOnly: _isSaving,
                   textInputAction: TextInputAction.next,
                   decoration: const InputDecoration(
                     labelText: 'Periode',
@@ -164,7 +257,6 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                 ),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
-                  enabled: true,
                   initialValue: experienceDefaultCategory,
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -180,12 +272,15 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                   ],
                   validator: validateExperienceCategory,
                   onSaved: (value) => _category = value!,
-                  onChanged: (value) => setState(
-                    () => _category = value ?? experienceDefaultCategory,
-                  ),
+                  onChanged: _isSaving
+                      ? null
+                      : (value) => setState(
+                          () => _category = value ?? experienceDefaultCategory,
+                        ),
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
+                  readOnly: _isSaving,
                   maxLines: 5,
                   textInputAction: TextInputAction.newline,
                   decoration: const InputDecoration(
@@ -199,6 +294,7 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                 ),
                 const SizedBox(height: 12),
                 TextFormField(
+                  readOnly: _isSaving,
                   textInputAction: TextInputAction.done,
                   onFieldSubmitted: (_) => _saveExperience(),
                   decoration: const InputDecoration(
@@ -227,12 +323,12 @@ class _ExperienceFormPageState extends State<ExperienceFormPage> {
                 ),
                 const SizedBox(height: 16),
                 ElevatedButton(
-                  onPressed: _saveExperience,
-                  child: const Text('Simpan'),
+                  onPressed: _isSaving ? null : _saveExperience,
+                  child: Text(_isSaving ? 'Menyimpan…' : 'Simpan'),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton(
-                  onPressed: _resetExperience,
+                  onPressed: _isSaving ? null : _resetExperience,
                   child: const Text('Reset'),
                 ),
               ],

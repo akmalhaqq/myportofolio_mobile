@@ -43,7 +43,9 @@ class ItemCard extends StatelessWidget {
             return;
           }
 
-          if (item.name == 'Tambah Proyek' && !await ensureLoggedIn(context)) {
+          if ((item.name == 'Tambah Proyek' ||
+                  item.name == 'Tambah Pengalaman') &&
+              !await ensureLoggedIn(context)) {
             return;
           }
           if (!context.mounted || ModalRoute.of(context)?.isCurrent != true) {
