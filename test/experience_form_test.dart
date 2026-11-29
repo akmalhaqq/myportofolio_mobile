@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -6,12 +7,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:myportofolio_mobile/main.dart';
 import 'package:myportofolio_mobile/screens/experience_form.dart';
 import 'package:myportofolio_mobile/screens/login_screen.dart';
+import 'package:myportofolio_mobile/services/auth_state.dart';
 import 'package:myportofolio_mobile/utils/experience_tags.dart';
 import 'package:myportofolio_mobile/validators/experience_validators.dart';
 import 'package:myportofolio_mobile/widgets/experience_preview.dart';
 import 'package:myportofolio_mobile/widgets/project_card.dart';
+import 'package:provider/provider.dart';
 
 import 'auth_test_support.dart';
+import 'experience_test_data.dart';
 
 MyApp _appWithExperienceApi() {
   return appWithAuthApi((request) async {
@@ -57,6 +61,18 @@ Future<void> tapSave(WidgetTester tester) async {
   await tester.ensureVisible(save);
   await tester.tap(save);
   await tester.pumpAndSettle();
+}
+
+Future<void> _enterDjangoDraft(WidgetTester tester) async {
+  await enterField(tester, 'Jabatan / Nama Pengalaman', '  Mentor Flutter  ');
+  await enterField(
+    tester,
+    'Perusahaan / Organisasi',
+    experiencePayload['company']!,
+  );
+  await enterField(tester, 'Periode', experiencePayload['period']!);
+  await enterField(tester, 'Deskripsi', experiencePayload['description']!);
+  await enterField(tester, 'Tags', experiencePayload['tags']!);
 }
 
 void main() {
@@ -600,4 +616,166 @@ void main() {
     expect(find.text('Tutup').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'submits a valid experience once and opens an updated public list',
+    (tester) async {
+      final saved = {
+        ...experienceResponse,
+        'title': 'Mentor Flutter dari Django',
+      };
+      final pendingSave = Completer<http.Response>();
+      var listRequests = 0;
+      var saveRequests = 0;
+
+      await tester.pumpWidget(
+        appWithAuthApi((request) async {
+          if (request.url.path == '/api/v1/auth/token/') {
+            expect(request.method, 'POST');
+            return http.Response('{"token":"test-token"}', 200);
+          }
+          expect(request.url.path, '/api/v1/experiences/');
+          if (request.method == 'GET') {
+            expect(request.headers['Authorization'], isNull);
+            listRequests++;
+            return http.Response.bytes(
+              utf8.encode(jsonEncode(listRequests == 1 ? [] : [saved])),
+              200,
+            );
+          }
+          expect(request.method, 'POST');
+          expect(request.headers['Authorization'], 'Token test-token');
+          expect(jsonDecode(utf8.decode(request.bodyBytes)), experiencePayload);
+          saveRequests++;
+          return pendingSave.future;
+        }),
+      );
+
+      await tester.tap(find.text('Lihat Pengalaman'));
+      await tester.pumpAndSettle();
+      expect(find.text('Belum ada pengalaman.'), findsOneWidget);
+
+      await tester.tap(find.byType(DrawerButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'Add Experience'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LoginScreen), findsOneWidget);
+      await loginWithTestCredentials(tester);
+
+      await tapSave(tester);
+      expect(saveRequests, 0);
+      expect(find.text('Periode tidak boleh kosong!'), findsOneWidget);
+      await _enterDjangoDraft(tester);
+
+      final save = find.widgetWithText(ElevatedButton, 'Simpan');
+      await tester.ensureVisible(save);
+      await tester.tap(save);
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(saveRequests, 1);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(
+        tester
+            .widget<ElevatedButton>(
+              find.widgetWithText(ElevatedButton, 'Menyimpan…'),
+            )
+            .onPressed,
+        isNull,
+      );
+
+      pendingSave.complete(
+        http.Response.bytes(utf8.encode(jsonEncode(saved)), 201),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Pengalaman berhasil ditambahkan!'), findsOneWidget);
+      expect(
+        find.text('Jabatan / Nama Pengalaman: Mentor Flutter dari Django'),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Lihat Pengalaman'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ExperienceFormPage), findsNothing);
+      expect(find.text('Daftar Pengalaman'), findsOneWidget);
+      expect(
+        find.widgetWithText(ListTile, 'Mentor Flutter dari Django'),
+        findsOneWidget,
+      );
+      expect(listRequests, 2);
+      expect(saveRequests, 1);
+    },
+  );
+
+  testWidgets(
+    'keeps the draft on 403 and requires a new token and explicit retry on 401',
+    (tester) async {
+      var logins = 0;
+      var saveRequests = 0;
+      await tester.pumpWidget(
+        appWithAuthApi((request) async {
+          expect(request.method, 'POST');
+          if (request.url.path == '/api/v1/auth/token/') {
+            logins++;
+            return http.Response(
+              jsonEncode({'token': 'test-token-$logins'}),
+              200,
+            );
+          }
+          expect(request.url.path, '/api/v1/experiences/');
+          expect(request.headers['Authorization'], 'Token test-token-$logins');
+          expect(jsonDecode(utf8.decode(request.bodyBytes)), experiencePayload);
+          saveRequests++;
+          return switch (saveRequests) {
+            1 => http.Response('{"detail":"Forbidden."}', 403),
+            2 => http.Response('{"detail":"Invalid token."}', 401),
+            _ => http.Response.bytes(
+              utf8.encode(jsonEncode(experienceResponse)),
+              201,
+            ),
+          };
+        }),
+      );
+
+      await tester.tap(find.widgetWithText(ItemCard, 'Tambah Pengalaman'));
+      await tester.pumpAndSettle();
+      await loginWithTestCredentials(tester);
+      await _enterDjangoDraft(tester);
+
+      const draftTitle = '  Mentor Flutter  ';
+      String currentTitle() => tester
+          .widget<TextField>(textField('Jabatan / Nama Pengalaman'))
+          .controller!
+          .text;
+
+      await tapSave(tester);
+      expect(
+        find.text('Akun ini tidak punya izin untuk menambahkan pengalaman.'),
+        findsOneWidget,
+      );
+      expect(find.byType(LoginScreen), findsNothing);
+      expect(currentTitle(), draftTitle);
+      expect(logins, 1);
+
+      await tapSave(tester);
+      final login = find.byType(LoginScreen);
+      expect(login, findsOneWidget);
+      expect(tester.element(login).read<AuthState>().token, isNull);
+      expect(
+        find.text('Sesi berakhir. Silakan login kembali.'),
+        findsOneWidget,
+      );
+      await loginWithTestCredentials(tester);
+      expect(currentTitle(), draftTitle);
+      expect(logins, 2);
+      expect(saveRequests, 2);
+      expect(
+        find.text('Login berhasil. Tekan Simpan untuk mengirim ulang.'),
+        findsOneWidget,
+      );
+
+      await tapSave(tester);
+      expect(find.text('Pengalaman berhasil ditambahkan!'), findsOneWidget);
+      expect(saveRequests, 3);
+    },
+  );
 }
