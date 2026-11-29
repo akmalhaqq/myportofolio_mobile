@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 import 'package:myportofolio_mobile/config.dart';
+import 'package:myportofolio_mobile/models/experience.dart';
 import 'package:myportofolio_mobile/models/project.dart';
 
 class ApiException implements Exception {
@@ -20,6 +21,7 @@ class ApiClient {
       baseUri = Uri.parse(baseUrl);
 
   static const _projectPath = '/api/v1/projects/';
+  static const _experiencePath = '/api/v1/experiences/';
   static const _jsonHeaders = {
     'Accept': 'application/json',
     'Content-Type': 'application/json; charset=UTF-8',
@@ -56,6 +58,36 @@ class ApiClient {
     final json =
         jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
     return Project.fromJson(json);
+  }
+
+  Future<List<Experience>> getExperiences() async {
+    final response = await _client.get(
+      baseUri.resolve(_experiencePath),
+      headers: const {'Accept': 'application/json'},
+    );
+    _ensureSuccess(response);
+    final experiences =
+        jsonDecode(utf8.decode(response.bodyBytes)) as List<dynamic>;
+    return experiences
+        .map((item) => Experience.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<Experience> createExperience(
+    Experience experience, {
+    required String token,
+  }) async {
+    final response = await _client.post(
+      baseUri.resolve(_experiencePath),
+      headers: {..._jsonHeaders, 'Authorization': 'Token $token'},
+      body: jsonEncode(experience.toJson()),
+    );
+    if (response.statusCode != 201) {
+      throw ApiException(response.statusCode, response.body);
+    }
+    final json =
+        jsonDecode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;
+    return Experience.fromJson(json);
   }
 
   Future<String> obtainToken(String username, String password) async {
