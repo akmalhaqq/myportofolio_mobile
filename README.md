@@ -289,6 +289,76 @@ Saya mulai dari formulir dan validasi berdasarkan model `Experience`, lalu mengh
 
    Menurut saya, penggunaan jenis input atau keyboard yang sesuai tetap belum cukup untuk memastikan validitas data. TextFormField, misalnya, tetap memungkinkan pengguna memasukkan spasi atau teks yang tidak memenuhi aturan model. Oleh karena itu, validasi diperlukan untuk memeriksa isi data secara langsung, bukan hanya membatasi cara pengguna mengetiknya. Setelah seluruh input lolos validasi, aplikasi menjalankan proses penyimpanan state formulir dan menampilkan ringkasan data melalui AlertDialog.
 
+### Assignment 9
+
+## Pertanyaan Reflektif
+
+### 1. Mengapa kita menggunakan `@JsonSerializable(fieldRename: FieldRename.snake)` dan `@JsonKey(includeToJson: false)` alih-alih mengirim objek `Map<String, dynamic>` mentah langsung dari *widget*? Jelaskan satu *bug* yang dicegah atau dapat dicegah oleh pendekatan ini pada model bagianmu.
+
+Penggunaan `@JsonSerializable` membantu saya melakukan konversi antara objek Dart dan JSON secara otomatis. Dengan pendekatan ini, widget cukup membuat objek `Experience`, kemudian `ApiClient` menggunakan method `toJson()` untuk mengubah objek tersebut menjadi JSON sebelum dikirim ke backend. Dengan demikian, saya tidak perlu menulis pemetaan JSON secara manual pada setiap widget yang membutuhkan data Pengalaman.
+
+`FieldRename.snake` digunakan karena Dart dan Django memiliki aturan penamaan field yang berbeda. Contohnya, Dart menggunakan `starCount`, sedangkan Django menggunakan `star_count`. Dengan anotasi tersebut, perbedaan penamaan ini ditangani secara otomatis.
+
+Salah satu bug yang dapat dicegah pada model Pengalaman adalah kesalahan dalam membaca jumlah bintang. Misalnya, Django mengirimkan `star_count: 2`, tetapi pemetaan manual membaca `json['starCount']`. Akibatnya, jumlah bintang tidak terbaca dengan benar dan berpotensi ditampilkan sebagai 0. Penggunaan `FieldRename.snake` mencegah kesalahan tersebut. Saya juga melakukan pengujian menggunakan `MockClient` untuk memastikan nilai jumlah bintang terbaca dengan benar.
+
+Sementara itu, `@JsonKey(includeToJson: false)` digunakan pada field `id`, `order`, `starCount`, dan `isStarred` karena nilainya dikelola oleh backend. Flutter tetap dapat membaca field tersebut dari respons Django, tetapi tidak ikut mengirimkannya ketika membuat Pengalaman baru.
+
+### 2. Mengapa `Future` yang diteruskan ke `FutureBuilder` harus diinisialisasi di dalam `initState()` alih-alih langsung di dalam `build()`, dan mengapa `ApiClient` sebaiknya melempar `ApiException` daripada mengembalikan `null` pada respons HTTP non-2xx?
+
+Method `build()` pada Flutter dapat dijalankan berkali-kali ketika terjadi perubahan pada state atau tampilan aplikasi. Jika pemanggilan API dilakukan langsung di dalam `build()`, setiap rebuild berpotensi menghasilkan permintaan HTTP baru meskipun data yang dibutuhkan masih sama. Hal ini dapat menyebabkan loading berulang dan menambah beban pada backend.
+
+Oleh karena itu, saya memanggil `getExperiences()` di dalam `initState()` dan menyimpan hasilnya pada `_experiencesFuture`. Dengan demikian, `FutureBuilder` menggunakan future yang sama meskipun widget mengalami rebuild. Permintaan baru hanya dilakukan secara sengaja ketika pengguna melakukan refresh atau menekan tombol **Coba Lagi** melalui method `_reload()`.
+
+Penggunaan `ApiException` membantu aplikasi membedakan antara permintaan yang berhasil dan permintaan yang gagal. Jika API hanya mengembalikan `null` ketika terjadi kesalahan, aplikasi kehilangan informasi mengenai status HTTP dan penyebab kegagalan tersebut.
+
+Pada implementasi saya, setiap kondisi ditangani secara berbeda:
+
+- Respons `200` dengan daftar kosong menampilkan pesan **Belum ada pengalaman**.
+- Permintaan daftar yang gagal menampilkan tombol **Coba Lagi**.
+- Respons `401` pada form menghapus token yang ditolak dan meminta pengguna untuk login ulang.
+- Respons `403` pada form menampilkan pesan bahwa pengguna tidak memiliki izin tanpa menghapus sesi login.
+
+Draft yang telah diisi pengguna tetap dipertahankan ketika terjadi kesalahan `401` maupun `403`.
+
+Dengan menggunakan `ApiException`, aplikasi dapat memberikan respons yang sesuai dengan jenis kesalahan yang terjadi, sehingga pengguna lebih mudah memahami masalah dan tindakan yang perlu dilakukan.
+
+### 3. Bandingkan `SessionAuthentication` milik Django (dari Tutorial 04/07) dengan `TokenAuthentication` milik DRF (dari Tutorial 10). Mengapa `myportfolio_mobile` menggunakan `TokenAuthentication` sementara `SessionAuthentication` tetap diaktifkan pada *backend* Django?
+
+`SessionAuthentication` menggunakan sesi login yang dikelola oleh Django. Setelah pengguna berhasil login melalui website, browser menyimpan cookie sesi yang digunakan untuk mengenali pengguna pada permintaan berikutnya. Untuk permintaan yang mengubah data, Django REST Framework juga melakukan pemeriksaan CSRF sebagai bagian dari mekanisme keamanan.
+
+Berbeda dengan `SessionAuthentication`, `TokenAuthentication` menggunakan token untuk mengidentifikasi pengguna. Setelah berhasil login melalui endpoint `/api/v1/auth/token/`, Flutter menerima token dan menyimpannya di memori melalui `AuthState`. Token tersebut kemudian dikirim melalui header `Authorization: Token <key>` ketika pengguna melakukan permintaan yang membutuhkan autentikasi.
+
+Saya menggunakan `TokenAuthentication` pada aplikasi Flutter karena aplikasi mobile tidak perlu mengelola cookie sesi browser untuk melakukan autentikasi. Flutter cukup menyertakan token pada setiap permintaan yang membutuhkan autentikasi. Komunikasi dengan backend menggunakan HTTPS, dan token dicabut oleh backend ketika pengguna melakukan logout.
+
+Sementara itu, `SessionAuthentication` tetap diaktifkan karena backend Django juga melayani aplikasi portofolio berbasis web yang masih menggunakan mekanisme sesi login, termasuk untuk mengedit dan memberikan bintang pada Pengalaman.
+
+Pada backend saya, `TokenAuthentication` ditempatkan sebelum `SessionAuthentication` agar token yang tidak valid menghasilkan respons `401` dengan header `WWW-Authenticate: Token`. Dengan demikian, Flutter mengetahui kapan pengguna perlu login ulang. Pengguna yang sudah terautentikasi tetapi bukan superuser akan menerima respons `403` ketika mencoba membuat Pengalaman, sedangkan permintaan GET untuk melihat daftar Pengalaman tetap dapat dilakukan tanpa login.
+
+Dengan mendukung kedua metode autentikasi tersebut, backend yang sama dapat melayani aplikasi web dan mobile tanpa harus mengubah mekanisme autentikasi yang sudah digunakan pada website.
+
+### 4. Jelaskan peran *job* `build` (`very_good_workflows`) dan `build_apk` dalam *pipeline* `.github/workflows/main.yaml` milikmu (termasuk pemeriksaan apa saja yang dijalankan `very_good_workflows` di balik layar). Mengapa berkas `*.g.dart` dimasukkan ke `.gitignore` meskipun CI membutuhkannya untuk menganalisis dan membangun aplikasi?
+
+Job `build` bertugas memastikan kualitas dan kebenaran kode sebelum aplikasi dibangun menjadi APK. Pada implementasi saya, job ini menggunakan `very_good_workflows` untuk menjalankan beberapa proses secara otomatis, yaitu:
+
+- Menyiapkan Flutter dan memasang dependency yang dibutuhkan.
+- Menjalankan perintah `setup` untuk menghasilkan file serializer.
+- Memeriksa konsistensi format kode menggunakan `dart format --set-exit-if-changed lib test`.
+- Melakukan static analysis menggunakan `flutter analyze lib test` untuk mendeteksi masalah pada kode.
+- Menjalankan pengujian menggunakan `very_good test` dengan urutan pengujian acak.
+- Mengukur code coverage untuk mengetahui seberapa banyak kode yang tercakup dalam pengujian.
+
+Pada proyek saya, file hasil generasi dikecualikan dari perhitungan coverage dan `min_coverage` ditetapkan menjadi `0`. Artinya, coverage tetap diukur, tetapi tidak ada batas minimum persentase coverage yang wajib dipenuhi.
+
+Setelah job `build` berhasil, job `build_apk` dijalankan untuk menghasilkan aplikasi Android dalam bentuk APK release. Job ini menyiapkan Java dan Flutter, memasang dependency, menjalankan kembali generator, serta membangun APK menggunakan konfigurasi `API_BASE_URL` dari variabel repository atau URL PWS sebagai nilai default. APK yang berhasil dibuat kemudian diunggah sebagai artefak bernama `app-release-apk`.
+
+File `*.g.dart` dimasukkan ke dalam `.gitignore` karena merupakan file yang dihasilkan secara otomatis oleh generator berdasarkan model yang telah dibuat. File tersebut tidak perlu disimpan di Git karena dapat dihasilkan kembali menggunakan perintah `dart run build_runner build`.
+
+Pendekatan ini membuat repository lebih rapi karena perubahan yang tercatat di Git berfokus pada kode yang ditulis oleh developer, bukan kode hasil generasi. File tersebut juga dikecualikan dari pemeriksaan langsung pada konfigurasi analyzer.
+
+Meskipun demikian, file `*.g.dart` tetap dibutuhkan karena model seperti `Experience` menggunakan fungsi serialisasi dan deserialisasi yang terdapat di dalamnya. Tanpa file tersebut, proses analisis, pengujian, dan kompilasi aplikasi akan mengalami kesalahan.
+
+Karena job `build` dan `build_apk` berjalan pada runner yang terpisah dan masing-masing melakukan checkout repository, keduanya perlu menjalankan generator kembali sebelum melanjutkan proses masing-masing. Dengan cara ini, file hasil generasi selalu tersedia dan sesuai dengan model serta dependency yang digunakan pada setiap proses CI.
+
 ## AI Disclosure
 
 ### Penggunaan AI
@@ -316,3 +386,15 @@ Saya menggunakan pendekatan iterative prompting, yaitu memberikan pertanyaan ata
 Dalam prosesnya, saya juga menyadari bahwa saran dari ChatGPT tidak selalu langsung sesuai dengan kondisi aplikasi. Salah satu hal yang perlu diperhatikan adalah tampilan formulir dan dialog ketika dijalankan pada layar sempit atau saat keyboard terbuka. Karena itu, saya tetap perlu memeriksa hasil implementasi, menyesuaikan kode dengan kebutuhan aplikasi, serta menguji kembali fitur yang sudah dibuat. Pengujian melalui flutter analyze, flutter test, dan menjalankan aplikasi membantu memastikan perubahan tidak menimbulkan masalah baru.
 
 Secara keseluruhan, saya menggunakan ChatGPT sebagai pendamping dalam proses belajar, debugging, dan pengembangan. Saya tetap perlu memahami kode yang digunakan, mengevaluasi saran AI, dan memeriksa hasil implementasi agar sesuai dengan kebutuhan tugas.
+
+## Tugas 9
+
+Saya menggunakan ChatGPT untuk membaca dan memahami Tugas 9, mencocokkan serializer Django dengan model Flutter, dan menyusun perubahan per tahap. Chat GPT membantu menulis, memahami dan membantu penyusunan test case
+
+### Pendekatan Penggunaan AI
+
+Saya masih menggunakan cara iterative prompting dan dengan metode itu menulusuri tiap-tiap  checklist. Saya meminta untuk membantu memaandu pengerjaan tugas melalui tiap" checklist dan juga menjelaskan beberapa part yang membingungkan.
+
+### Keterbatasan dan Perbaikan Manual
+
+Saya sadar bahwasaya AI memiliki keterbatasan dalam konteks pemahamannya, dan punya window nya sendiri dalam pemahaman, jika sudah penuh maka secara konteks akan hilang atau lupa sehingganya rawan halusinasi, untuk mencegah hal ini terjadi saya selalu mengecek hasil pekerjaan yang saya minta tolong AI seperti test case dan penjelasannya apakah applicable dengan state kondisi file saya saat ini
